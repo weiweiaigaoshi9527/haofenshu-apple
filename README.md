@@ -22,31 +22,37 @@
    - Mac 本地运行：Signing & Capabilities 里 Team 选 `None`，勾选 **Sign to Run Locally** 即可。
    - iPhone 真机：选自己的 Apple ID Team，并把 Bundle Identifier 改成唯一值（默认 `com.haofenshu.apple`）。
 
-也可以直接用命令行：
+也可以直接用命令行（在 Mac 的终端里、`apple` 目录下）：
 
 ```bash
 bash scripts/build-mac.sh          # 产出 build/Build/Products/Release/HaoFenShu.app
+bash scripts/build-ios-device.sh   # 产出未签名 HaoFenShu-iOS-iPadOS-unsigned.ipa（通用 iPhone / iPad）
 bash scripts/build-ios-sim.sh      # 产出模拟器 App，不依赖签名
 ```
 
-### 没有 Mac？用 GitHub Actions 云编译
+### 云端编译（已跑通）
 
-工程自带 `.github/workflows/build.yml`，不需要本地装 Xcode：
+工程已托管在 GitHub：<https://github.com/weiweiaigaoshi9527/haofenshu-apple>，每次推送 `main` 会自动运行 **Actions → Build Apple Apps**，也可手动 `Run workflow`。Runner 为 `macos-15`（Xcode 16，iphoneos SDK 18.5）。
 
-1. 把 `apple` 目录推到一个 GitHub 仓库（公开 / 私有都行）。
-2. 打开仓库的 **Actions → Build Apple Apps → Run workflow**。
-3. 跑完后在本次运行页面底部下载：
-   - `HaoFenShu-macOS`：已 ad-hoc 签名的 Mac App，解压后拖进「应用程序」，首次启动右键 → 打开。
-   - `HaoFenShu-iOS-Simulator`：只能在 iPhone 模拟器里跑，不能直接装真机；真机仍需 Xcode 用自己的证书签名。
+一次完整运行会产出 3 个 artifact：
 
-> GitHub 的 macOS Runner 自带 Xcode，能真正执行 `xcodebuild`。如果编译报错，Actions 日志里会有完整的文件与行号，直接发回来即可。
+| Artifact | 内容 | 安装方式 |
+| --- | --- | --- |
+| `HaoFenShu-macOS` | `HaoFenShu-macOS.zip`（ad-hoc 签名，Intel + Apple 芯片通用） | 解压后把 `HaoFenShu.app` 拖进「应用程序」，首次启动右键 → 打开 |
+| `HaoFenShu-macOS-dmg` | `HaoFenShu-macOS.dmg`（同一个 App 的磁盘映像） | 打开 dmg，拖进「应用程序」，首次启动右键 → 打开 |
+| `HaoFenShu-iOS-iPadOS-unsigned-ipa` | `HaoFenShu-iOS-iPadOS-unsigned.ipa`（未签名，arm64，`UIDeviceFamily = [1,2]`） | 用爱思助手 / Sideloadly / AltStore 登录自己的 Apple ID 自签安装 |
+
+> Mac 版最低 macOS 14 Sonoma；iPhone / iPad 版最低 iOS / iPadOS 17.0。
+>
+> 未签名 IPA 不能在「文件」里直接点开安装：必须借助自签工具用你自己的 Apple ID 重签（免费 ID 有效期 7 天，到期重签即可）。如果以后有 99 美元的 Apple Developer 账号，用 Xcode 打开工程选自己的 Team 即可导出正式签名包 / 上架 TestFlight。
 
 ### 已经做过的编译验证
 
-- 17 个 `.swift` 文件全部通过 Swift 6.0.3 编译器的 `-parse` 语法检查。
-- 数据层与状态层（`JSON` / `Models` / `HfsAPI` / `Archive` / `AppState`）在 Linux Swift 6.0.3 下通过 `-typecheck`（Apple 专属的 Combine / Security 用等价桩替代）。
+- 2026-12-25 GitHub Actions `macos-15` 云端编译 **macOS Release 与 iOS/iPadOS Release 均一次通过**：
+  - `HaoFenShu.app`：Mach-O 通用二进制（x86_64 + arm64），ad-hoc 签名校验通过，6.9 MB 可执行文件。
+  - `HaoFenShu.app`（iphoneos）：arm64，3.2 MB 可执行文件，`MinimumOSVersion = 17.0`，`CFBundleIdentifier = com.haofenshu.apple`，支持 iPhone 与 iPad 四种方向。
+- 17 个 `.swift` 文件此前已通过 Swift 6.0.3 编译器 `-parse` 语法检查；数据层与状态层（`JSON` / `Models` / `HfsAPI` / `Archive` / `AppState`）在 Linux Swift 6.0.3 下通过 `-typecheck`。
 - 核心算法用真实 Swift 跑过 29 项断言：考试解析、满分归一、同分并列、缺考排除、班级均分榜、单科排名、分数段估算、答题卡补 id、本地建议、存档往返，全部通过。
-- SwiftUI 视图层依赖 Apple SDK，仍需 Xcode / GitHub Actions 做最终编译。
 
 > 工程文件是脚本生成的，若 Xcode 提示工程损坏，可新建一个 iOS App 工程（Interface 选 SwiftUI），把 `HaoFenShu` 里的 17 个 `.swift` 与 `Assets.xcassets` 拖进去，删除自动生成的 `ContentView.swift` 与 `xxxApp.swift`，再把 `HaoFenShuApp.swift` 设为入口即可，代码本身不依赖工程配置。
 
@@ -96,8 +102,9 @@ apple/
 │   └── Assets.xcassets           AppIcon（iOS 1024 + mac 全尺寸）、Logo、AccentColor
 ├── scripts/                      命令行构建脚本
 │   ├── build-mac.sh
+│   ├── build-ios-device.sh       未签名 IPA（iPhone + iPad 通用）
 │   └── build-ios-sim.sh
-├── .github/workflows/build.yml   GitHub Actions 云编译（macOS + iOS 模拟器）
+├── .github/workflows/build.yml   GitHub Actions 云编译（macOS zip/dmg + iOS/iPadOS 未签名 IPA）
 └── README.md
 ```
 
@@ -121,7 +128,7 @@ apple/
 
 ## 五、已知限制
 
-- SwiftUI 界面尚未在 Xcode 中实际编译（数据层 / 状态层已通过 Swift 6.0.3 类型检查，全文件通过编译器语法解析）；如遇 SwiftUI 编译报错，请把 Xcode 的红色报错原文发回来，按行修即可。
+- 已在 Xcode 16（macos-15 Runner）下实际编译通过 macOS 与 iOS/iPadOS 两套目标；真机安装需要自行用 Apple ID 重签（见上）。
 - GitHub Actions 的 macOS Runner 需要仓库有 Actions 权限；公司/学校网络限制导致无法访问 GitHub 时，仍需本地 Mac。
 - 排名、答题卡、逐题作答、错题本官方只对账号本人开放；切换到其他孩子时这些页签会显示受限提示，只保留总分与各科。
 - 部分科目 / 答题卡需要好分数会员，接口会返回 `2001`，界面按「需要会员」提示。
